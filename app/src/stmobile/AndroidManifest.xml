@@ -47,6 +47,7 @@
              window background pre-v31; see values-v31/themes.xml and values/themes.xml). -->
         <activity
             android:name="com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivity"
+            android:icon="@mipmap/smarttube_mobile_launcher"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.SmarterTube.Splash"
             tools:node="merge"
@@ -91,6 +92,10 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity-alias
+            android:name="com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivityAlt"
+            android:icon="@mipmap/smarttube_mobile_launcher"
+            tools:replace="android:icon" />
         <activity
             android:name="com.liskovsoft.smartyoutubetv2.tv.ui.browse.BrowseActivity"
             android:screenOrientation="portrait"
