@@ -19,8 +19,8 @@ public class RestoreTrackSelector extends DefaultTrackSelector {
     private TrackSelectorCallback mCallback;
 
     public interface TrackSelectorCallback {
-        Pair<Definition, MediaTrack> onSelectVideoTrack(TrackGroupArray groups, Parameters params);
-        Pair<Definition, MediaTrack> onSelectAudioTrack(TrackGroupArray groups, Parameters params);
+        Pair<Definition, MediaTrack> onSelectVideoTrack(TrackGroupArray groups, Parameters params, int[][] formatSupports);
+        Pair<Definition, MediaTrack> onSelectAudioTrack(TrackGroupArray groups, Parameters params, int[][] formatSupports);
         Pair<Definition, MediaTrack> onSelectSubtitleTrack(TrackGroupArray groups, Parameters params);
         void updateVideoTrackSelection(TrackGroupArray groups, Parameters params, Definition definition);
         void updateAudioTrackSelection(TrackGroupArray groups, Parameters params, Definition definition);
@@ -126,7 +126,7 @@ public class RestoreTrackSelector extends DefaultTrackSelector {
     protected Definition selectVideoTrack(TrackGroupArray groups, int[][] formatSupports, int mixedMimeTypeAdaptationSupports,
                                               Parameters params, boolean enableAdaptiveTrackSelection) throws ExoPlaybackException {
         if (mCallback != null) {
-            Pair<Definition, MediaTrack> resultPair = mCallback.onSelectVideoTrack(groups, params);
+            Pair<Definition, MediaTrack> resultPair = mCallback.onSelectVideoTrack(groups, params, formatSupports);
 
             if (resultPair != null) {
                 Log.d(TAG, "selectVideoTrack: choose custom video processing");
@@ -154,7 +154,7 @@ public class RestoreTrackSelector extends DefaultTrackSelector {
     protected Pair<Definition, AudioTrackScore> selectAudioTrack(TrackGroupArray groups, int[][] formatSupports,
                                                                  int mixedMimeTypeAdaptationSupports, Parameters params, boolean enableAdaptiveTrackSelection) throws ExoPlaybackException {
         if (mCallback != null) {
-            Pair<Definition, MediaTrack> resultPair = mCallback.onSelectAudioTrack(groups, params);
+            Pair<Definition, MediaTrack> resultPair = mCallback.onSelectAudioTrack(groups, params, formatSupports);
             if (resultPair != null) {
                 Log.d(TAG, "selectVideoTrack: choose custom audio processing");
                 return new Pair<>(resultPair.first, new AudioTrackScore(resultPair.second.format, params, RendererCapabilities.FORMAT_HANDLED));

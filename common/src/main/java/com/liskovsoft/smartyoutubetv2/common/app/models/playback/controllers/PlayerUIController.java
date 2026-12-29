@@ -1044,8 +1044,10 @@ public class PlayerUIController extends BasePlayerController {
             getPlayer().setFormat(FormatItem.NO_AUDIO);
             getPlayerData().setFormat(FormatItem.NO_AUDIO);
         } else {
-            getPlayer().setFormat(mAudioFormat);
-            getPlayerData().setFormat(mAudioFormat);
+            FormatItem format = getContext().getResources().getBoolean(R.bool.use_mobile_playback_settings)
+                    ? getPlayerData().getDefaultAudioFormat() : mAudioFormat;
+            getPlayer().setFormat(format);
+            getPlayerData().setFormat(format);
         }
 
         getPlayer().setButtonState(R.id.action_sound_off, buttonState == PlayerUI.BUTTON_OFF ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);

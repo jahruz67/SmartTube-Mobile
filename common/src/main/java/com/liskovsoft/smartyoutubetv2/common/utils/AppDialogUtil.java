@@ -35,6 +35,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMe
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.providers.channelgroup.ChannelGroupServiceWrapper;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.SubtitleManager.SubtitleStyle;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem.VideoPreset;
 import com.liskovsoft.smartyoutubetv2.common.misc.AppDataSourceManager;
@@ -259,20 +260,55 @@ public class AppDialogUtil {
     }
 
     public static OptionCategory createVideoPresetsCategory(Context context) {
-        return createVideoPresetsCategory(context, () -> {});
+        return createVideoPresetsCategory(context, () -> {
+            if (context.getResources().getBoolean(R.bool.use_mobile_playback_settings)) {
+                PlayerManager player = PlaybackPresenter.instance(context).getPlayer();
+                if (player != null && player.getVideo() != null) {
+                    player.setFormat(PlayerData.instance(context).getFormat(FormatItem.TYPE_VIDEO));
+                }
+            }
+        });
     }
 
     public static OptionCategory createVideoPresetsCategory(Context context, Runnable onFormatSelected) {
+        List<OptionItem> options = context.getResources().getBoolean(R.bool.use_mobile_playback_settings)
+                ? fromResolutions(context, onFormatSelected)
+                : fromPresets(context, AppDataSourceManager.instance().getVideoPresets(), onFormatSelected);
         return OptionCategory.from(
                 VIDEO_PRESETS_ID,
                 OptionCategory.TYPE_RADIO_LIST,
                 context.getString(R.string.title_video_presets),
-                fromPresets(
-                        context,
-                        AppDataSourceManager.instance().getVideoPresets(),
-                        onFormatSelected
-                )
+                options
         );
+    }
+
+    private static List<OptionItem> fromResolutions(Context context, Runnable onFormatSelected) {
+        PlayerData playerData = PlayerData.instance(context);
+        FormatItem selected = playerData.getFormat(FormatItem.TYPE_VIDEO);
+        List<OptionItem> options = new ArrayList<>();
+        Runnable apply = () -> {
+            playerData.setTempVideoFormat(null);
+            playerData.persistNow();
+            onFormatSelected.run();
+        };
+        options.add(UiOptionItem.from(context.getString(R.string.default_option),
+                option -> {
+                    if (option.isSelected()) {
+                        setFormat(playerData.getDefaultVideoFormat(), playerData, apply);
+                    }
+                },
+                !selected.isPreset()));
+        for (int height : new int[] {4320, 2160, 1440, 1080, 720, 480, 360, 240, 144}) {
+            FormatItem format = ExoFormatItem.fromVideoResolution(height, true);
+            options.add(UiOptionItem.from(context.getString(R.string.video_resolution_preset, height),
+                    option -> {
+                        if (option.isSelected()) {
+                            setFormat(format, playerData, apply);
+                        }
+                    },
+                    selected.isPreset() && selected.getHeight() == height));
+        }
+        return options;
     }
 
     private static List<OptionItem> fromPresets(Context context, VideoPreset[] presets, Runnable onFormatSelected) {
@@ -336,8 +372,10 @@ public class AppDialogUtil {
         return UiOptionItem.from(
                 context.getString(titleResId),
                 optionItem -> {
-                    playerData.setVideoBufferType(type);
-                    onBufferSelected.run();
+                    if (optionItem.isSelected()) {
+                        playerData.setVideoBufferType(type);
+                        onBufferSelected.run();
+                    }
                 },
                 playerData.getVideoBufferType() == type);
     }
@@ -507,8 +545,10 @@ public class AppDialogUtil {
         for (float pitch : pitchList) {
             options.add(UiOptionItem.from(Helpers.toString(pitch),
                     optionItem -> {
-                        playerManager.setPitch(pitch);
-                        playerData.setPitch(pitch);
+                        if (optionItem.isSelected()) {
+                            playerManager.setPitch(pitch);
+                            playerData.setPitch(pitch);
+                        }
                     },
                     Helpers.floatEquals(pitch, playerManager.getPitch())));
         }
@@ -878,24 +918,30 @@ public class AppDialogUtil {
         options.add(UiOptionItem.from("HttpURLConnection",
                 context.getString(R.string.default_stack_desc),
                 option -> {
-                    playerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_DEFAULT);
-                    onModeSelected.run();
+                    if (option.isSelected()) {
+                        playerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_DEFAULT);
+                        onModeSelected.run();
+                    }
                 },
                 playerTweaksData.getPlayerDataSource() == PlayerTweaksData.PLAYER_DATA_SOURCE_DEFAULT));
 
         options.add(UiOptionItem.from("Cronet",
                 context.getString(R.string.cronet_desc),
                 option -> {
-                    playerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_CRONET);
-                    onModeSelected.run();
+                    if (option.isSelected()) {
+                        playerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_CRONET);
+                        onModeSelected.run();
+                    }
                 },
                 playerTweaksData.getPlayerDataSource() == PlayerTweaksData.PLAYER_DATA_SOURCE_CRONET));
 
         options.add(UiOptionItem.from("OkHttp",
                 context.getString(R.string.okhttp_desc),
                 option -> {
-                    playerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP);
-                    onModeSelected.run();
+                    if (option.isSelected()) {
+                        playerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP);
+                        onModeSelected.run();
+                    }
                 },
                 playerTweaksData.getPlayerDataSource() == PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP));
 
@@ -942,7 +988,11 @@ public class AppDialogUtil {
             options.add(UiOptionItem.from(
                     sleepHours == 0 ? context.getString(R.string.option_disabled)
                             : context.getResources().getQuantityString(R.plurals.hours, (int) sleepHours, Helpers.toString(sleepHours)),
-                    option -> playerData.setSleepTimerHours(sleepHours),
+                    option -> {
+                        if (option.isSelected()) {
+                            playerData.setSleepTimerHours(sleepHours);
+                        }
+                    },
                     Helpers.floatEquals(playerData.getSleepTimerHours(), sleepHours)));
         }
 

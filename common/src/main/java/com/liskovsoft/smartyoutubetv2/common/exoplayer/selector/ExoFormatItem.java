@@ -184,8 +184,9 @@ public class ExoFormatItem implements FormatItem {
 
         mediaTrack.isPreset = isPreset;
 
-        // audio/video disabled
-        if (TextUtils.isEmpty(id) && TextUtils.isEmpty(codecs)) {
+        boolean hasResolution = type == TYPE_VIDEO && width == Format.NO_VALUE && height > 0;
+        boolean hasAudioTarget = type == TYPE_AUDIO && bitrate > 0;
+        if (TextUtils.isEmpty(id) && TextUtils.isEmpty(codecs) && !hasResolution && !hasAudioTarget) {
             return from(mediaTrack);
         }
 
@@ -262,6 +263,16 @@ public class ExoFormatItem implements FormatItem {
         String codec = split[3];
 
         return from(TYPE_VIDEO, TrackSelectorManager.RENDERER_INDEX_VIDEO, null, codec, width, height, frameRate,null, isPreset, -1, false);
+    }
+
+    public static FormatItem fromVideoResolution(int height, boolean isPreset) {
+        return from(TYPE_VIDEO, TrackSelectorManager.RENDERER_INDEX_VIDEO, null, null,
+                -1, height, -1, null, isPreset, -1, false);
+    }
+
+    public static FormatItem fromAudioBitrate(int bitrate) {
+        return from(TYPE_AUDIO, TrackSelectorManager.RENDERER_INDEX_AUDIO, null, null,
+                -1, -1, -1, null, false, bitrate, false);
     }
 
     public static FormatItem fromVideoParams(int resolution, int format, int frameRate) {

@@ -383,6 +383,13 @@ public class TrackSelectorUtil {
         return originHeight;
     }
 
+    public static int getResolutionHeight(Format format) {
+        if (format != null && format.width > 0 && format.width < format.height) {
+            return getOriginHeight(format.width);
+        }
+        return getRealHeight(format);
+    }
+
     private static String getResolutionPrefix(int originHeight) {
         String prefix = null;
 

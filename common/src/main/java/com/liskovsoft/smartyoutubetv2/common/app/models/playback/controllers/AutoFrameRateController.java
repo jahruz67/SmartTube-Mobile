@@ -18,6 +18,7 @@ import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.DisplayHolde
 import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.DisplaySyncHelper.AutoFrameRateListener;
 import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.UhdHelper;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.RefreshRatePrefs;
 import com.liskovsoft.smartyoutubetv2.common.utils.TvQuickActions;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
@@ -168,6 +169,14 @@ public class AutoFrameRateController extends BasePlayerController implements Aut
             return;
         }
 
+        if (RefreshRatePrefs.hasOverride(getActivity())) {
+            mModeSyncManager.save(null);
+            if (getPlayerData().isAfrEnabled()) {
+                restorePlayback();
+            }
+            return;
+        }
+
         if (!skipAfr() && getPlayerData().isAfrEnabled()) {
             FormatItem videoFormat = getPlayer().getVideoFormat();
             applyAfr(videoFormat, false);
@@ -215,7 +224,9 @@ public class AutoFrameRateController extends BasePlayerController implements Aut
     }
 
     private void savePlayback() {
-        if (!skipAfr() && mAutoFrameRateHelper.isSupported() && getPlayerData().isAfrEnabled() && getPlayerData().getAfrPauseMs() > 0) {
+        if (!RefreshRatePrefs.hasOverride(getActivity()) && !skipAfr()
+                && mAutoFrameRateHelper.isSupported() && getPlayerData().isAfrEnabled()
+                && getPlayerData().getAfrPauseMs() > 0) {
             mStateController.blockPlay(true);
         }
 
@@ -236,7 +247,8 @@ public class AutoFrameRateController extends BasePlayerController implements Aut
 
     // Avoid nested dialogs. They have problems with timings. So player controls may hide without user interaction.
     private void addUiOptions() {
-        if (mAutoFrameRateHelper.isSupported() && getContext() != null) {
+        if (mAutoFrameRateHelper.isSupported() && getContext() != null
+                && !getContext().getResources().getBoolean(R.bool.use_mobile_playback_settings)) {
             OptionCategory afrCategory = createAutoFrameRateCategory(
                     getContext(), PlayerData.instance(getContext()),
                     () -> {}, this::onResolutionSwitchClick, this::onFpsCorrectionClick, this::onDoubleRefreshRateClick, this::onSkip24RateClick);

@@ -8,6 +8,7 @@ import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.DisplayHolde
 import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.DisplaySyncHelper;
 import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.DisplaySyncHelper.AutoFrameRateListener;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.prefs.RefreshRatePrefs;
 
 import java.util.HashMap;
 
@@ -94,6 +95,9 @@ public class AutoFrameRateHelper {
     }
 
     public void apply(Activity activity, FormatItem format, boolean force) {
+        if (RefreshRatePrefs.hasOverride(activity)) {
+            return;
+        }
         setContext(activity);
 
         if (activity == null) {
@@ -165,6 +169,10 @@ public class AutoFrameRateHelper {
     private void restoreOriginalState(Activity activity, boolean force) {
         if (activity == null) {
             Log.e(TAG, "activity == null");
+            return;
+        }
+
+        if (RefreshRatePrefs.hasOverride(activity)) {
             return;
         }
 

@@ -46,13 +46,20 @@ public class HQDialogController extends BasePlayerController {
     private void onHighQualityClicked() {
         fitVideoIntoDialog();
 
-        addQualityCategories();
-        addAudioLanguage();
+        boolean mobile = getContext().getResources().getBoolean(R.bool.use_mobile_playback_settings);
+        if (!mobile) {
+            addQualityCategories();
+            addAudioLanguage();
+        }
         addPresetsCategory();
-        addVideoZoomCategory();
+        if (!mobile) {
+            addVideoZoomCategory();
+        }
         addNetworkEngine();
         addVideoBufferCategory();
-        addAudioDelayCategory();
+        if (!mobile) {
+            addAudioDelayCategory();
+        }
         addPitchEffectCategory();
         addSleepTimerCategory();
         //addBackgroundPlaybackCategory();

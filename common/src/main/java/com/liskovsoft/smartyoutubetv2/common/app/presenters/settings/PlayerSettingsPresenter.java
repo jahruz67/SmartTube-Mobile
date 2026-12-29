@@ -64,7 +64,9 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
         appendVideoBufferCategory(settingsPresenter);
         appendVideoZoomCategory(settingsPresenter);
         appendVideoSpeedCategory(settingsPresenter);
-        appendAudioLanguageCategory(settingsPresenter);
+        if (!getContext().getResources().getBoolean(R.bool.use_mobile_playback_settings)) {
+            appendAudioLanguageCategory(settingsPresenter);
+        }
         appendAudioDelayCategory(settingsPresenter);
         appendMasterVolumeCategory(settingsPresenter);
         appendOKButtonCategory(settingsPresenter);

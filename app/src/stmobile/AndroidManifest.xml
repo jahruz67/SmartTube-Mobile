@@ -36,8 +36,8 @@
          already overridden via @string/app_name in stmobile/values/strings.xml). -->
     <application
         android:name="com.liskovsoft.smartyoutubetv2.mobile.ui.main.MobileApplication"
-        android:icon="@mipmap/smarttube_mobile_dev_icon"
-        android:roundIcon="@mipmap/smarttube_mobile_dev_icon"
+        android:icon="@mipmap/smarttube_mobile_launcher"
+        android:roundIcon="@mipmap/smarttube_mobile_launcher"
         android:enableOnBackInvokedCallback="true"
         tools:replace="android:name,android:icon,android:roundIcon">
 

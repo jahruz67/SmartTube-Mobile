@@ -31,6 +31,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.RefreshRatePrefs;
 import com.liskovsoft.smartyoutubetv2.mobile.ui.browse.MobileBrowseActivity;
 import com.liskovsoft.smartyoutubetv2.mobile.ui.browse.MobileSettingsActivity;
 import com.liskovsoft.smartyoutubetv2.mobile.ui.channel.MobileChannelActivity;
@@ -94,6 +95,7 @@ public class MobileApplication extends MainApplication {
         registerActivityLifecycleCallbacks(new ActivityStartedCallback() {
             @Override
             public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+                RefreshRatePrefs.apply(activity);
                 disableScreenTransitions(activity);
             }
 
@@ -104,6 +106,7 @@ public class MobileApplication extends MainApplication {
 
             @Override
             public void onActivityResumed(Activity activity) {
+                RefreshRatePrefs.apply(activity);
                 disableScreenTransitions(activity);
                 reconcileNotificationsAfterFirstFrame(activity);
             }

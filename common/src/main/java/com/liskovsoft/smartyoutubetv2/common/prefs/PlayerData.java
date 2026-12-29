@@ -10,6 +10,7 @@ import androidx.annotation.NonNull;
 import com.google.android.exoplayer2.text.CaptionStyleCompat;
 import com.liskovsoft.sharedutils.helpers.DeviceHelpers;
 import com.liskovsoft.sharedutils.helpers.Helpers;
+import com.liskovsoft.sharedutils.locale.LocaleUpdater;
 import com.liskovsoft.sharedutils.locale.LocaleUtility;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerEngine;
@@ -17,6 +18,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerC
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.SubtitleManager.SubtitleStyle;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUtil;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.MediaTrack;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.ProfileChangeListener;
 import com.liskovsoft.smartyoutubetv2.common.prefs.common.DataChangeBase;
@@ -25,6 +27,7 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class PlayerData extends DataChangeBase implements PlayerConstants, ProfileChangeListener {
@@ -41,6 +44,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     @SuppressLint("StaticFieldLeak")
     private static PlayerData sInstance;
     private final AppPrefs mPrefs;
+    private final boolean mUsesMobilePlaybackSettings;
     private int mOKButtonBehavior;
     private int mUiHideTimeoutSec;
     private boolean mIsSeekConfirmPauseEnabled;
@@ -130,6 +134,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
 
     private PlayerData(Context context) {
         mPrefs = AppPrefs.instance(context);
+        mUsesMobilePlaybackSettings = context.getResources().getBoolean(R.bool.use_mobile_playback_settings);
         mPrefs.addListener(this);
         initSubtitleStyles();
         initDefaultFormats();
@@ -638,6 +643,11 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     }
 
     public String getAudioLanguage() {
+        if (mUsesMobilePlaybackSettings) {
+            Context context = mPrefs.getContext();
+            Locale locale = LocaleUpdater.getSavedLocale(context);
+            return locale != null ? locale.getLanguage() : LocaleUtility.getCurrentLanguage(context);
+        }
         return mAudioLanguage;
     }
 
@@ -711,6 +721,9 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     }
 
     public FormatItem getDefaultAudioFormat() {
+        if (mUsesMobilePlaybackSettings) {
+            return FormatItem.AUDIO_BALANCED;
+        }
         // Android 4 (probably some others) doesn't support opus (ac3 will be reverted to opus)
         // Note, 5.1 mp4a doesn't work in 5.1 mode
         // Use opus (ac3 fallback) on modern devices. vp9 and opus should be supported at the same time?
@@ -732,7 +745,11 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
             }
         }
 
-        return formatItem != null ? formatItem : FormatItem.VIDEO_HD_AVC_30;
+        FormatItem defaultFormat = formatItem != null ? formatItem : FormatItem.VIDEO_HD_AVC_30;
+        if (mUsesMobilePlaybackSettings) {
+            return ExoFormatItem.fromVideoResolution(defaultFormat.getHeight(), false);
+        }
+        return defaultFormat;
     }
 
     public FormatItem getDefaultSubtitleFormat() {
@@ -796,6 +813,18 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         // afrData was there
         mVideoFormat = Helpers.firstNonNull(ExoFormatItem.from(Helpers.parseStr(split, 9)), getDefaultVideoFormat());
         mAudioFormat = Helpers.firstNonNull(ExoFormatItem.from(Helpers.parseStr(split, 10)), getDefaultAudioFormat());
+        if (mUsesMobilePlaybackSettings) {
+            if (mVideoFormat.isPreset() || mVideoFormat.getFormatId() != null) {
+                int height = TrackSelectorUtil.getResolutionHeight(mVideoFormat.getTrack().format);
+                height = height > 0 ? height : mVideoFormat.getHeight();
+                mVideoFormat = height > 0 ? ExoFormatItem.fromVideoResolution(height, true) : getDefaultVideoFormat();
+            } else {
+                mVideoFormat = getDefaultVideoFormat();
+            }
+            if (!mAudioFormat.isDefault()) {
+                mAudioFormat = getDefaultAudioFormat();
+            }
+        }
         mSubtitleFormat = Helpers.firstNonNull(ExoFormatItem.from(Helpers.parseStr(split, 11)), getDefaultSubtitleFormat());
         mVideoBufferType = Helpers.parseInt(split, 12, PlayerEngine.BUFFER_MEDIUM);
         mSubtitleStyleIndex = Helpers.parseInt(split, 13, yellowOnSemiBgSubIdx);

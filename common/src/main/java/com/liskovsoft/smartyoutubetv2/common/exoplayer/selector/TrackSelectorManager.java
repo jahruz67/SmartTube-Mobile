@@ -5,7 +5,9 @@ import android.os.Build;
 import android.text.TextUtils;
 import android.util.Pair;
 
+import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.Format;
+import com.google.android.exoplayer2.RendererCapabilities;
 import com.google.android.exoplayer2.source.TrackGroup;
 import com.google.android.exoplayer2.source.TrackGroupArray;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
@@ -14,6 +16,7 @@ import com.google.android.exoplayer2.trackselection.DefaultTrackSelector.Selecti
 import com.google.android.exoplayer2.trackselection.MappingTrackSelector.MappedTrackInfo;
 import com.google.android.exoplayer2.trackselection.TrackSelection;
 import com.google.android.exoplayer2.trackselection.TrackSelection.Definition;
+import com.google.android.exoplayer2.util.Util;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.AudioTrack;
@@ -117,7 +120,8 @@ public class TrackSelectorManager implements TrackSelectorCallback {
      * @param parameters supplied externally from {@link RestoreTrackSelector}
      */
     private void initRenderer(int rendererIndex, TrackGroupArray groups, Parameters parameters) {
-        if (mRenderers[rendererIndex] != null && mRenderers[rendererIndex].mediaTracks != null) {
+        Renderer current = mRenderers[rendererIndex];
+        if (current != null && current.mediaTracks != null && current.trackGroups.equals(groups)) {
             return;
         }
 
@@ -336,12 +340,14 @@ public class TrackSelectorManager implements TrackSelectorCallback {
         return definitionPair;
     }
 
-    private Pair<Definition, MediaTrack> createRendererSelection(int rendererIndex, TrackGroupArray groups, Parameters params) {
+    private Pair<Definition, MediaTrack> createRendererSelection(int rendererIndex, TrackGroupArray groups,
+                                                               Parameters params, int[][] formatSupports) {
         if (mSelectedTracks[rendererIndex] == null || params.hasSelectionOverride(rendererIndex, groups)) {
             return null;
         }
 
         initRenderer(rendererIndex, groups, params);
+        mRenderers[rendererIndex].formatSupports = formatSupports;
         return createSelection(groups, mSelectedTracks[rendererIndex]);
     }
 
@@ -372,18 +378,18 @@ public class TrackSelectorManager implements TrackSelectorCallback {
     }
 
     @Override
-    public Pair<Definition, MediaTrack> onSelectVideoTrack(TrackGroupArray groups, Parameters params) {
-        return createRendererSelection(RENDERER_INDEX_VIDEO, groups, params);
+    public Pair<Definition, MediaTrack> onSelectVideoTrack(TrackGroupArray groups, Parameters params, int[][] formatSupports) {
+        return createRendererSelection(RENDERER_INDEX_VIDEO, groups, params, formatSupports);
     }
 
     @Override
-    public Pair<Definition, MediaTrack> onSelectAudioTrack(TrackGroupArray groups, Parameters params) {
-        return createRendererSelection(RENDERER_INDEX_AUDIO, groups, params);
+    public Pair<Definition, MediaTrack> onSelectAudioTrack(TrackGroupArray groups, Parameters params, int[][] formatSupports) {
+        return createRendererSelection(RENDERER_INDEX_AUDIO, groups, params, formatSupports);
     }
 
     @Override
     public Pair<Definition, MediaTrack> onSelectSubtitleTrack(TrackGroupArray groups, Parameters params) {
-        return createRendererSelection(RENDERER_INDEX_SUBTITLE, groups, params);
+        return createRendererSelection(RENDERER_INDEX_SUBTITLE, groups, params, null);
     }
 
     @Override
@@ -476,6 +482,27 @@ public class TrackSelectorManager implements TrackSelectorCallback {
         Renderer renderer = mRenderers[originTrack.rendererIndex];
 
         MediaTrack result = createAutoSelection(originTrack.rendererIndex);
+        Format target = originTrack.format;
+
+        if (target != null && target.id == null && target.codecs == null && target.sampleMimeType == null) {
+            if (originTrack instanceof VideoTrack && target.width == Format.NO_VALUE && target.height > 0) {
+                Comparator<MediaTrack> quality = Comparator
+                        .comparingInt((MediaTrack track) -> resolutionPriority(track.format, target.height))
+                        .thenComparingDouble(track -> track.format.frameRate)
+                        .thenComparingInt(MediaTrack::getCodecWeight)
+                        .thenComparingInt(track -> track.format.bitrate);
+                return findPreferredTrack(renderer, result, quality);
+            }
+            if (originTrack instanceof AudioTrack && target.bitrate > 0) {
+                String language = Util.normalizeLanguageCode(PlayerData.instance(mContext).getAudioLanguage());
+                Comparator<MediaTrack> quality = Comparator
+                        .comparingInt((MediaTrack track) -> audioLanguagePriority(track.format, language))
+                        .thenComparing(track -> !TrackSelectorUtil.isDrc(track.format))
+                        .thenComparing(track -> track.format.bitrate >= target.bitrate)
+                        .thenComparingInt(track -> bitratePriority(track.format.bitrate, target.bitrate));
+                return findPreferredTrack(renderer, result, quality);
+            }
+        }
 
         if (originTrack.format != null) { // not auto selection
             MediaTrack prevResult;
@@ -565,6 +592,62 @@ public class TrackSelectorManager implements TrackSelectorCallback {
         Log.d(TAG, "findBestMatch: Found: " + result.format);
 
         return result;
+    }
+
+    private MediaTrack findPreferredTrack(Renderer renderer, MediaTrack emptyTrack, Comparator<MediaTrack> quality) {
+        Comparator<MediaTrack> priority = Comparator
+                .comparingInt((MediaTrack track) -> getFormatSupport(renderer, track))
+                .thenComparing(quality);
+
+        MediaTrack best = null;
+        for (MediaTrack[] group : renderer.mediaTracks) {
+            for (MediaTrack track : group) {
+                if (track == null || hasPlaybackGlitch(track)
+                        || getFormatSupport(renderer, track) < RendererCapabilities.FORMAT_EXCEEDS_CAPABILITIES) {
+                    continue;
+                }
+                if (best == null || priority.compare(track, best) > 0) {
+                    best = track;
+                }
+            }
+        }
+        return best != null ? best : emptyTrack;
+    }
+
+    private static int getFormatSupport(Renderer renderer, MediaTrack track) {
+        if (renderer.formatSupports == null) {
+            return RendererCapabilities.FORMAT_HANDLED;
+        }
+        return renderer.formatSupports[track.groupIndex][track.trackIndex] & RendererCapabilities.FORMAT_SUPPORT_MASK;
+    }
+
+    private static int resolutionPriority(Format format, int targetHeight) {
+        int height = TrackSelectorUtil.getResolutionHeight(format);
+        if (height <= 0) {
+            return Integer.MIN_VALUE;
+        }
+        return height <= targetHeight ? height : -height;
+    }
+
+    private static int audioLanguagePriority(Format format, String preferredLanguage) {
+        String language = format.language;
+        if (language != null && language.contains("(descriptive)")) {
+            return 0;
+        }
+        if (language != null && !TextUtils.isEmpty(preferredLanguage)) {
+            // YouTube uses a Unicode hyphen in region codes to preserve the track label in ExoPlayer.
+            String languageTag = language.replace('\u2010', '-').split(" ", 2)[0];
+            if (languageTag.equals(preferredLanguage) || languageTag.startsWith(preferredLanguage + "-")) {
+                return 3;
+            }
+        }
+        boolean isOriginal = language != null && language.contains(DEFAULT_LANGUAGE);
+        boolean isDefault = (format.selectionFlags & C.SELECTION_FLAG_DEFAULT) != 0;
+        return isOriginal || isDefault ? 2 : 1;
+    }
+
+    private static int bitratePriority(int bitrate, int targetBitrate) {
+        return bitrate >= targetBitrate ? -bitrate : bitrate;
     }
 
     private void applyOverride(int rendererIndex) {
@@ -778,6 +861,7 @@ public class TrackSelectorManager implements TrackSelectorCallback {
     private static class Renderer {
         public boolean isDisabled;
         public TrackGroupArray trackGroups;
+        public int[][] formatSupports;
         public MediaTrack[][] mediaTracks;
         public SortedSet<MediaTrack> sortedTracks;
         public MediaTrack selectedTrack;

@@ -14,7 +14,9 @@ import android.widget.Toast;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
+import com.liskovsoft.sharedutils.locale.LocaleUtility;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsItem;
+import com.liskovsoft.smartyoutubetv2.common.prefs.RefreshRatePrefs;
 import com.liskovsoft.smartyoutubetv2.mobile.notifications.NotificationPollWorker;
 import com.liskovsoft.smartyoutubetv2.mobile.stats.StatsDialogs;
 import com.liskovsoft.smartyoutubetv2.mobile.stats.StatsReporter;
@@ -23,6 +25,7 @@ import com.liskovsoft.smartyoutubetv2.mobile.settings.MobilePlayerStylePrefs;
 import com.liskovsoft.smartyoutubetv2.mobile.settings.MobileThemePrefs;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -58,6 +61,10 @@ final class MobileSettingsRows {
                     context.getString(R.string.mobile_theme_title),
                     () -> showThemePicker(context),
                     R.drawable.settings_theme));
+            items.add(new SettingsItem(
+                    context.getString(R.string.mobile_refresh_rate_title),
+                    () -> showRefreshRatePicker(context),
+                    R.drawable.ic_modern_fullscreen));
             items.add(new SettingsItem(
                     context.getString(R.string.mobile_player_style_title),
                     () -> showPlayerStylePicker(context),
@@ -150,6 +157,28 @@ final class MobileSettingsRows {
                     sThemeChanged = true;
                     context.recreate();
                 })
+                .show();
+    }
+
+    private static void showRefreshRatePicker(Activity context) {
+        List<Float> rates = RefreshRatePrefs.getSupportedRates(context);
+        NumberFormat formatter = NumberFormat.getNumberInstance(LocaleUtility.getCurrentLocale(context));
+        formatter.setMaximumFractionDigits(2);
+
+        String[] labels = new String[rates.size()];
+        labels[0] = context.getString(R.string.mobile_refresh_rate_default);
+        for (int i = 1; i < rates.size(); i++) {
+            labels[i] = context.getString(R.string.mobile_refresh_rate_hz, formatter.format(rates.get(i)));
+        }
+        int checked = Math.max(0, rates.indexOf(RefreshRatePrefs.getRate(context)));
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.mobile_refresh_rate_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    RefreshRatePrefs.setRate(context, rates.get(which));
+                    RefreshRatePrefs.apply(context);
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
