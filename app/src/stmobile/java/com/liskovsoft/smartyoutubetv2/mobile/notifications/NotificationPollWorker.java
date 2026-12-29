@@ -1,6 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.mobile.notifications;
 
 import android.content.Context;
+import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 import androidx.work.ExistingPeriodicWorkPolicy;
@@ -13,6 +14,7 @@ import com.liskovsoft.mediaserviceinterfaces.ContentService;
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -20,8 +22,11 @@ import com.liskovsoft.smartyoutubetv2.mobile.settings.MobileNotificationPrefs;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -58,9 +63,11 @@ public class NotificationPollWorker extends Worker {
 
         if (!MobileNotificationPrefs.isEnabled(context)) {
             workManager.cancelUniqueWork(WORK_NAME);
+            UploadNotifier.clearUploads(context);
             return;
         }
 
+        UploadNotifier.clearLegacyUploads(context);
         workManager.enqueueUniquePeriodicWork(
                 WORK_NAME,
                 ExistingPeriodicWorkPolicy.KEEP, // don't reset the timer on every app start
@@ -79,11 +86,14 @@ public class NotificationPollWorker extends Worker {
         Context context = getApplicationContext();
 
         if (!MobileNotificationPrefs.isEnabled(context)) {
+            UploadNotifier.clearUploads(context);
             return Result.success();
         }
 
+        UploadNotifier.clearLegacyUploads(context);
         ServiceManager service = YouTubeServiceManager.instance();
-        if (service.getSignInService() == null || !service.getSignInService().isSigned()) {
+        Account account = service.getSignInService() != null ? service.getSignInService().getSelectedAccount() : null;
+        if (account == null) {
             Log.d(TAG, "Not signed in - skipping upload poll");
             return Result.success();
         }
@@ -98,12 +108,24 @@ public class NotificationPollWorker extends Worker {
                 return Result.success();
             }
 
-            // Collect current ids (preserve feed order = newest first).
-            List<String> currentIds = new ArrayList<>();
+            if (isStopped() || !MobileNotificationPrefs.isEnabled(context)
+                    || !Objects.equals(account, service.getSignInService().getSelectedAccount())) {
+                return Result.success();
+            }
+
+            // Only consider as many uploads as the seen set can remember between polls.
+            Map<String, MediaItem> currentUploads = new LinkedHashMap<>();
             for (MediaItem item : items) {
-                if (item.getVideoId() != null) {
-                    currentIds.add(item.getVideoId());
+                String videoId = item.getVideoId();
+                if (!TextUtils.isEmpty(videoId)) {
+                    currentUploads.putIfAbsent(videoId, item);
+                    if (currentUploads.size() == MobileNotificationPrefs.MAX_SEEN_UPLOADS) {
+                        break;
+                    }
                 }
+            }
+            if (currentUploads.isEmpty()) {
+                return Result.success();
             }
 
             LinkedHashSet<String> seen = MobileNotificationPrefs.getSeenIds(context);
@@ -111,32 +133,36 @@ public class NotificationPollWorker extends Worker {
             if (seen.isEmpty() || !MobileNotificationPrefs.hasHistory(context)) {
                 // Fill the Notifications tab from the current feed (also covers installs that
                 // seeded before the tab was backed by this history).
+                List<MediaItem> newest = new ArrayList<>(currentUploads.values());
                 MobileNotificationPrefs.addToHistory(context,
-                        toVideos(items.subList(0, Math.min(items.size(), SEED_HISTORY_COUNT))));
+                        toVideos(newest.subList(0, Math.min(newest.size(), SEED_HISTORY_COUNT))));
             }
 
             if (seen.isEmpty()) {
                 // First run: record the current state without alerting on the backlog.
-                MobileNotificationPrefs.saveSeenIds(context, currentIds, null);
-                Log.d(TAG, "First run - seeded %d id(s), no notifications", currentIds.size());
+                MobileNotificationPrefs.saveSeenIds(context, currentUploads.keySet(), null);
+                Log.d(TAG, "First run - seeded %d id(s), no notifications", currentUploads.size());
                 return Result.success();
             }
 
             List<MediaItem> newItems = new ArrayList<>();
-            for (MediaItem item : items) {
-                if (item.getVideoId() != null && !seen.contains(item.getVideoId())) {
-                    newItems.add(item);
+            for (Map.Entry<String, MediaItem> entry : currentUploads.entrySet()) {
+                if (!seen.contains(entry.getKey())) {
+                    newItems.add(entry.getValue());
                 }
             }
 
             if (!newItems.isEmpty()) {
-                Log.d(TAG, "Posting %d new upload notification(s)", newItems.size());
-                UploadNotifier.notifyNewUploads(context, newItems);
                 MobileNotificationPrefs.addToHistory(context, toVideos(newItems));
             }
 
             // Persist: newest current ids first, then previously-seen, capped.
-            MobileNotificationPrefs.saveSeenIds(context, currentIds, seen);
+            MobileNotificationPrefs.saveSeenIds(context, currentUploads.keySet(), seen);
+
+            if (!newItems.isEmpty() && !isStopped() && Objects.equals(account, service.getSignInService().getSelectedAccount())) {
+                Log.d(TAG, "Updating upload notification with %d new video(s)", newItems.size());
+                UploadNotifier.notifyNewUploads(context, newItems);
+            }
 
             return Result.success();
         } catch (Exception e) {

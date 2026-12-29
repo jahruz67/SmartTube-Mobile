@@ -109,7 +109,10 @@
     <string name="mobile_notifications_prompt_yes">Turn on</string>
     <string name="mobile_notifications_prompt_no">Not now</string>
     <string name="mobile_uploads_summary_title">New uploads</string>
-    <string name="mobile_uploads_summary_text">%1$d new video(s) from your subscriptions</string>
+    <plurals name="mobile_uploads_summary_text">
+        <item quantity="one">%1$d new video from your subscriptions</item>
+        <item quantity="other">%1$d new videos from your subscriptions</item>
+    </plurals>
     <string name="mobile_uploads_new_video">New video</string>
 
     <!-- Opt-in anonymous stats (usage heartbeat + crash reports). See mobile/stats/StatsReporter. -->

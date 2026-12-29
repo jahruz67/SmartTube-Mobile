@@ -326,7 +326,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
 
         for (BrowseSection section : mSections) { // contains sections and pinned items!
-            if (section.getId() == MediaGroup.TYPE_SETTINGS) {
+            if (section.getId() == MediaGroup.TYPE_SETTINGS || section.getId() == bootstrapSectionId) {
                 section.setEnabled(true);
             }
 
@@ -340,8 +340,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             }
         }
 
-        // Refresh and restore last focus
-        int selectedSectionIndex = findSectionIndex(mCurrentSection != null ? mCurrentSection.getId() : bootstrapSectionId);
+        int requestedSectionId = bootstrapSectionId;
+        if (requestedSectionId == -1 && mCurrentSection != null) {
+            requestedSectionId = mCurrentSection.getId();
+        }
+        int selectedSectionIndex = findSectionIndex(requestedSectionId);
         getView().selectSection(selectedSectionIndex != -1 ? selectedSectionIndex : mBootSectionIndex, focusOnContent);
     }
 

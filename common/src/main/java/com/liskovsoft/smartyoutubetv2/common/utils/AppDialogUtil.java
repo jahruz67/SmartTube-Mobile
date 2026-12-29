@@ -541,16 +541,20 @@ public class AppDialogUtil {
     private static void addPitches(Context context, List<OptionItem> options, float[] pitchList) {
         PlayerManager playerManager = PlaybackPresenter.instance(context).getPlayer();
         PlayerData playerData = PlayerData.instance(context);
+        float currentPitch = playerManager != null ? playerManager.getPitch() : -1;
+        float selectedPitch = currentPitch > 0 ? currentPitch : playerData.getPitch();
 
         for (float pitch : pitchList) {
             options.add(UiOptionItem.from(Helpers.toString(pitch),
                     optionItem -> {
                         if (optionItem.isSelected()) {
-                            playerManager.setPitch(pitch);
                             playerData.setPitch(pitch);
+                            if (playerManager != null) {
+                                playerManager.setPitch(pitch);
+                            }
                         }
                     },
-                    Helpers.floatEquals(pitch, playerManager.getPitch())));
+                    Helpers.floatEquals(pitch, selectedPitch)));
         }
     }
 

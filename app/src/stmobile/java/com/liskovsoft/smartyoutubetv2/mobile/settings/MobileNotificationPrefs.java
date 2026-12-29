@@ -27,7 +27,7 @@ import java.util.List;
  *  - the upload history (videos the poll has picked up), which backs the phone Notifications
  *    tab now that YouTube's notifications inbox endpoint is dead.
  *
- * Seen ids are stored most-recent-first and capped at {@link #MAX_SEEN} so the prefs entry
+ * Seen ids are stored most-recent-first and capped at {@link #MAX_SEEN_UPLOADS} so the prefs entry
  * can't grow without bound. Mirrors the structure of {@link MobileThemePrefs}; stmobile-only,
  * so shared {@code common} code stays untouched and the fork stays upstream-mergeable.
  */
@@ -42,7 +42,7 @@ public final class MobileNotificationPrefs {
     private static final String HISTORY_SHORTS = "shorts";
     private static final String DELIM = "\n";
     /** Plenty to cover a poll's worth of new uploads while bounding the stored string. */
-    private static final int MAX_SEEN = 300;
+    public static final int MAX_SEEN_UPLOADS = 300;
     /** Upload history kept for the Notifications tab. */
     private static final int MAX_HISTORY = 100;
 
@@ -82,7 +82,7 @@ public final class MobileNotificationPrefs {
     /**
      * Persist the seen set. {@code freshest} ids are written first (kept on overflow); any
      * leftover {@code older} ids follow. The combined list is de-duplicated and capped at
-     * {@link #MAX_SEEN}.
+     * {@link #MAX_SEEN_UPLOADS}.
      */
     public static void saveSeenIds(Context context, Collection<String> freshest, Collection<String> older) {
         LinkedHashSet<String> merged = new LinkedHashSet<>();
@@ -94,8 +94,8 @@ public final class MobileNotificationPrefs {
         }
 
         List<String> capped = new ArrayList<>(merged);
-        if (capped.size() > MAX_SEEN) {
-            capped = capped.subList(0, MAX_SEEN);
+        if (capped.size() > MAX_SEEN_UPLOADS) {
+            capped = capped.subList(0, MAX_SEEN_UPLOADS);
         }
 
         prefs(context).edit().putString(KEY_SEEN, TextUtils.join(DELIM, capped)).apply();
@@ -124,6 +124,9 @@ public final class MobileNotificationPrefs {
                 if (video.videoId != null && ids.add(video.videoId)) {
                     result.put(new JSONObject().put(HISTORY_TIME, now).put(HISTORY_VIDEO, video.toString())
                             .put(HISTORY_SHORTS, video.isShorts));
+                    if (result.length() == MAX_HISTORY) {
+                        break;
+                    }
                 }
             }
 

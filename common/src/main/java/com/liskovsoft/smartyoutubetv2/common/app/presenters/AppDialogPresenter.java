@@ -121,6 +121,12 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
         showDialog(null, onFinish);
     }
 
+    public void showDialogWithCategories(CharSequence dialogTitle, List<OptionCategory> categories) {
+        resetData();
+        mCategories.addAll(categories);
+        showDialog(dialogTitle);
+    }
+
     public void showDialog(CharSequence dialogTitle, Runnable onFinish) {
         mTitle = dialogTitle;
         mOnFinish.add(onFinish);

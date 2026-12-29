@@ -39,6 +39,7 @@ import com.liskovsoft.smartyoutubetv2.mobile.ui.channeluploads.MobileChannelUplo
 import com.liskovsoft.smartyoutubetv2.mobile.ui.dialogs.MobileAppDialogActivity;
 import com.liskovsoft.smartyoutubetv2.mobile.ui.playback.PlaybackBackdrop;
 import com.liskovsoft.smartyoutubetv2.mobile.notifications.NotificationPollWorker;
+import com.liskovsoft.smartyoutubetv2.mobile.notifications.UploadNotifier;
 import com.liskovsoft.smartyoutubetv2.mobile.stats.StatsReporter;
 import com.liskovsoft.smartyoutubetv2.mobile.ui.playback.MobilePlaybackActivity;
 import com.liskovsoft.smartyoutubetv2.mobile.settings.MobileNotificationPrefs;
@@ -69,6 +70,7 @@ public class MobileApplication extends MainApplication {
         // Account switched: forget the previous account's seen uploads so the new account
         // seeds fresh (no cross-account false alerts) and re-evaluate the poll schedule.
         MobileNotificationPrefs.clearSeenIds(this);
+        UploadNotifier.clearUploads(this);
         if (mFirstFrameDrawn) {
             NotificationPollWorker.schedule(this);
         }

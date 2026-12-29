@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class SplashPresenter extends BasePresenter<SplashView> {
+    public static final String ACTION_SHOW_UPLOADS = "com.liskovsoft.smartyoutubetv2.action.SHOW_UPLOADS";
     private static final String TAG = SplashPresenter.class.getSimpleName();
     private static final long APP_INIT_DELAY_MS = 10_000;
     @SuppressLint("StaticFieldLeak")
@@ -306,6 +307,15 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             }
 
             return false;
+        });
+
+        mIntentChain.add(intent -> {
+            if (BrowsePresenter.sNotificationsSource == null || intent == null
+                    || !ACTION_SHOW_UPLOADS.equals(intent.getAction())) {
+                return false;
+            }
+            BrowsePresenter.instance(getContext()).selectSection(MediaGroup.TYPE_NOTIFICATIONS);
+            return true;
         });
 
         // Should come last

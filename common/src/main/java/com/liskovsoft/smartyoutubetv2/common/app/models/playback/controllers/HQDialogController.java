@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
+import android.content.Context;
+
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerController;
@@ -10,6 +12,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,20 +49,19 @@ public class HQDialogController extends BasePlayerController {
     private void onHighQualityClicked() {
         fitVideoIntoDialog();
 
-        boolean mobile = getContext().getResources().getBoolean(R.bool.use_mobile_playback_settings);
-        if (!mobile) {
-            addQualityCategories();
-            addAudioLanguage();
+        Context context = getContext();
+        if (context.getResources().getBoolean(R.bool.use_mobile_playback_settings)) {
+            showMobilePlaybackSettings(context);
+            return;
         }
+
+        addQualityCategories();
+        addAudioLanguage();
         addPresetsCategory();
-        if (!mobile) {
-            addVideoZoomCategory();
-        }
+        addVideoZoomCategory();
         addNetworkEngine();
         addVideoBufferCategory();
-        if (!mobile) {
-            addAudioDelayCategory();
-        }
+        addAudioDelayCategory();
         addPitchEffectCategory();
         addSleepTimerCategory();
         //addBackgroundPlaybackCategory();
@@ -68,6 +70,23 @@ public class HQDialogController extends BasePlayerController {
         appendOptions(mCategories);
 
         mAppDialogPresenter.showDialog(getContext().getString(R.string.playback_settings), this::onDialogHide);
+    }
+
+    private void showMobilePlaybackSettings(Context context) {
+        // Assemble the full phone panel here so player events cannot add per-video categories.
+        List<OptionCategory> categories = Arrays.asList(
+                AppDialogUtil.createVideoPresetsCategory(context, this::applyVideoPreset),
+                AppDialogUtil.createNetworkEngineCategory(context, this::restartPlayerEngine),
+                AppDialogUtil.createVideoBufferCategory(context, this::restartPlayerEngine),
+                AppDialogUtil.createPitchEffectCategory(context),
+                AppDialogUtil.createSleepTimerCategory(context));
+        mAppDialogPresenter.showDialogWithCategories(context.getString(R.string.playback_settings), categories);
+    }
+
+    private void restartPlayerEngine() {
+        if (getPlayer() != null && getPlayer().isEngineInitialized()) {
+            getPlayer().restartEngine();
+        }
     }
 
     private void addQualityCategories() {
@@ -197,23 +216,19 @@ public class HQDialogController extends BasePlayerController {
     //}
 
     private void addPresetsCategory() {
-        addCategoryInt(AppDialogUtil.createVideoPresetsCategory(
-                getContext(), () -> {
-                    if (getPlayer() == null) {
-                        return;
-                    }
+        addCategoryInt(AppDialogUtil.createVideoPresetsCategory(getContext(), this::applyVideoPreset));
+    }
 
-                    FormatItem format = getPlayerData().getFormat(FormatItem.TYPE_VIDEO);
-                    getPlayer().setFormat(format);
+    private void applyVideoPreset() {
+        if (getPlayer() == null) {
+            return;
+        }
 
-                    if (!getPlayer().containsMedia()) {
-                        getPlayer().reloadPlayback();
-                    }
-
-                    // Make result easily be spotted by the user
-                    getPlayer().showOverlay(false);
-                }
-        ));
+        getPlayer().setFormat(getPlayerData().getFormat(FormatItem.TYPE_VIDEO));
+        if (!getPlayer().containsMedia()) {
+            getPlayer().reloadPlayback();
+        }
+        getPlayer().showOverlay(false);
     }
 
     private void addVideoZoomCategory() {
